@@ -754,3 +754,15 @@ The watchdog measures missing recording progress. It does not by itself show a G
 ### Next
 
 PERF-001 (Build 005) does not change the watchdog, and no effect on this failure is expected or claimed. Track stalls separately: record which render stage last progressed and report it to KLog before the exit, and timestamp KLog lines on the receiving host. Do not set `ps4_gpu_stall_exit_ms=0` casually: the watchdog exists to stop a real GPU hang from reaching SystemUI.
+
+## PERF-001 — Build 005 first console run: watchdog exit again (2026-12-01)
+
+Build 005 was installed from the validated package (installed binary hash not independently verified) with the same control `native.toml`. The title closed with CE-34878-0 after about 110 s from the first log line (game log 18:58:17 to 19:00:07 console clock, including loading). The run is too short to evaluate PERF-001; no performance, audio or stability conclusion is drawn.
+
+- KLog (receiver-timestamped, host clock): SIGSYS 12, `rdi=3`, `rbx=3`, `BrF` at the `_exit@plt` of the Build 005 ELF (0x043b7230). Same signature as the Build 004 control run.
+- Console guest trace: a fourth `[PS4 gpu-stall]` entry, 5767 ms, last ring frames 2305/2306 (1320 commands in the last one).
+- KLog gap: the last routine lines (present/paint, frame 2277) are followed by about 6.4 s with only two present lines before the crash report. KLog timestamps are receive times and the console buffers output, so the exact stall start is not dated. Mesa budget and paint-request lines expected in that window did not appear. Whether the whole process or only some threads stalled is not established.
+- The recorder-phase hitch at frame 2372 (about 1.1 s, recorder last frame 1154 ms) recurs in earlier runs at the same frame index. The Build 005 stall began near frames 2305-2306. A relation is a hypothesis only.
+- PERF-001 effect on log volume: this capture holds 2,477 lines versus tens of thousands in Build 004. The volume reduction is confirmed; any performance effect remains unmeasured.
+
+Next candidates: (a) config-only test with a longer `ps4_gpu_stall_exit_ms` to learn whether the stall recovers (risk: a real GPU hang may reach SystemUI); (b) a diagnostic build in which the watchdog thread prints per-second elapsed time and progress counters to KLog before exiting.
