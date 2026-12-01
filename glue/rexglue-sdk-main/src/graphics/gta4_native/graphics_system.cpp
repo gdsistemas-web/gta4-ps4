@@ -39865,6 +39865,36 @@ bool Gta4NativeGraphicsSystem::ClearGuestOutput(
                 const uint64_t last_progress =
                     ps4_last_native_frame_progress_ns.load(std::memory_order_relaxed);
                 const uint64_t now = ps4_watchdog_now_ns();
+                // PERF-002: while no native frame completes, say so on KLog once a second
+                // (diagnostic only; try_lock so a stuck recorder cannot block this thread).
+                if (last_progress && now >= last_progress &&
+                    now - last_progress >= 1'000'000'000ull &&
+                    now - last_progress < kStallDumpThresholdNs) {
+                  char stall_line[224];
+                  uint32_t ring_frame = 0, ring_commands = 0;
+                  uint64_t ring_submission = 0;
+                  bool ring_ok = false;
+                  if (ps4_frame_ring::mutex.try_lock()) {
+                    const uint32_t n = ps4_frame_ring::next;
+                    if (n >= 1) {
+                      const auto& f = ps4_frame_ring::frames[(n - 1) & 1];
+                      ring_frame = f.frame;
+                      ring_submission = f.submission;
+                      ring_commands = static_cast<uint32_t>(f.commands.size());
+                      ring_ok = true;
+                    }
+                    ps4_frame_ring::mutex.unlock();
+                  }
+                  const int stall_len = std::snprintf(
+                      stall_line, sizeof(stall_line),
+                      "[PS4 gpu-stall] waiting %llu ms of %llu; ring %s frame=%u "
+                      "submission=%llu commands=%u\n",
+                      static_cast<unsigned long long>((now - last_progress) / 1'000'000ull),
+                      static_cast<unsigned long long>(kStallDumpThresholdNs / 1'000'000ull),
+                      ring_ok ? "last" : "busy", ring_frame,
+                      static_cast<unsigned long long>(ring_submission), ring_commands);
+                  if (stall_len > 0) sceKernelDebugOutText(0, stall_line);
+                }
                 if (last_progress && now >= last_progress &&
                     now - last_progress >= kStallDumpThresholdNs &&
                     !ps4_frame_stall_trace_dumped.exchange(true,

@@ -54,6 +54,12 @@ REXCVAR_DEFINE_BOOL(vulkan_prefer_fill_mode_non_solid, true, "UI/Vulkan",
 REXCVAR_DEFINE_UINT32(ps4_gpu_arena_mib, 0, "UI/Vulkan",
                       "PS4: GPU memory arena size in MiB (0 leaves the driver's ladder, max 1024)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// PERF-002 diagnostic: ORBIS_WATCHDOG makes the embedded driver report, every N seconds,
+// lock holders and sleepers while no submission progresses (written to
+// /data/orbis-watchdog.txt). It records lock holders, so it may add overhead.
+REXCVAR_DEFINE_UINT32(ps4_orbis_watchdog_s, 0, "UI/Vulkan",
+                      "PS4 diagnostic: driver watchdog report period in seconds (0 = off)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 #endif
 
 namespace rex {
@@ -80,6 +86,10 @@ std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emula
   if (const uint32_t arena_mib = REXCVAR_GET(ps4_gpu_arena_mib)) {
     setenv("ORBIS_ARENA_MIB", std::to_string(arena_mib).c_str(), 1);
     Ps4VulkanInitTrace("arena-mib", arena_mib);
+  }
+  if (const uint32_t watchdog_s = REXCVAR_GET(ps4_orbis_watchdog_s)) {
+    setenv("ORBIS_WATCHDOG", std::to_string(watchdog_s).c_str(), 1);
+    Ps4VulkanInitTrace("orbis-watchdog-s", watchdog_s);
   }
 #endif
   std::unique_ptr<VulkanProvider> provider(new VulkanProvider());
