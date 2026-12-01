@@ -553,6 +553,10 @@ REXCVAR_DEFINE_UINT32(ps5_water_reflection_every, 1, "PS5",
 REXCVAR_DEFINE_BOOL(ps5_decoupled_presentation, true, "PS5",
                     "Don't hold the renderer until the TV shows each frame; limit the game's frame "
                     "rate on its own thread instead");
+#if REX_PLATFORM_PS4
+REXCVAR_DEFINE_BOOL(ps4_radar_rgb_probe, false, "GTA IV/Diagnostics",
+                    "Temporary PS4 radar RGB overwrite probe; not a shipping fix");
+#endif
 REXCVAR_DEFINE_BOOL(ps5_hud_trace, false, "PS5",
                     "Log the radar's draws, triangle fans, and dropped draws (bounded)");
 REXCVAR_DEFINE_BOOL(gta4_native_guest_texture_swizzle, !(REX_PLATFORM_ANDROID || REX_PLATFORM_PS5 || REX_PLATFORM_PS4),
@@ -23673,6 +23677,25 @@ VkPipeline Gta4NativeGraphicsSystem::GetOrCreatePipeline(
       key.blend_controls[target_index] = 0;
     }
   }
+#if REX_PLATFORM_PS4
+  // RADAR-002: narrow signature of the observed 1080p radar tile draws.
+  // Not a general radar fix; intentionally bypass the RGB destination alpha.
+  if (REXCVAR_GET(ps4_radar_rgb_probe) && user_pointer &&
+      (active_color_target_mask & 1u) &&
+      NativeColorWriteMaskForTarget(fixed_function_state.color_write_mask, 0) == 7u &&
+      NativeColorWriteMaskForTarget(key.color_write_mask, 0) == 7u &&
+      key.blend_controls[0] == 0x010A010Au &&
+      std::bit_cast<float>(fixed_function_state.viewport_bits[0]) == 92.0f &&
+      std::bit_cast<float>(fixed_function_state.viewport_bits[1]) == 804.0f &&
+      std::bit_cast<float>(fixed_function_state.viewport_bits[2]) == 231.0f &&
+      std::bit_cast<float>(fixed_function_state.viewport_bits[3]) == 227.0f) {
+    key.blend_controls[0] = 0x010A0001u;
+    static std::atomic<bool> probe_logged{false};
+    if (!probe_logged.exchange(true, std::memory_order_relaxed)) {
+      REXLOG_WARN("[RADAR-002] PS4 radar RGB probe: 010A010A -> 010A0001");
+    }
+  }
+#endif
   key.blend_enable_mask = NativeBlendEnableMask(key.blend_controls, active_color_target_mask);
   if (REXCVAR_GET(gta4_native_drop_inert_blending)) {
     for (uint32_t target_index = 0; target_index < kRenderTargetCount; ++target_index) {
