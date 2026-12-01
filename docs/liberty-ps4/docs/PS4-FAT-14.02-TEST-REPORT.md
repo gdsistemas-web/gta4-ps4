@@ -805,3 +805,25 @@ Setup: Build 006 installed from the validated package (installed binary hash not
 ### Reading
 
 The run was CPU-heavy and never waited on the GPU. Whether the earlier 5.7 s stalls are rare, scene-dependent or influenced by the diagnostics is open. The console was restored to the control `native.toml` after the run. Suggested next: repeat Build 006 with the driver watchdog off (per-second KLog line stays) for at least 15 minutes to see whether the stall returns; separately investigate the time-dependent audio and frame-rate decline.
+
+## PERF-002 — Build 006 repeat (driver watchdog off): exit after 20.5 minutes (2026-12-01)
+
+Setup: Build 006, control `native.toml` (`ps4_orbis_watchdog_s` absent, so the driver watchdog was off), one host-timestamped KLog receiver. The game log spans 20 min 31 s. The title closed with CE-34878-0: same signature as the Build 004 and 005 exits (SIGSYS, `rdi=3`, `rbx=3`, `BrF` at `_exit@plt`), and a fifth `[PS4 gpu-stall]` entry in the guest trace (5132 ms). Together with the earlier entries, watchdog exits now occurred in 5 of the sessions analysed; the ring frames were 8449, 1744, 9816, 2305 and 25793, so the stall does not recur at a fixed frame.
+
+### The new per-second lines
+
+The KLog holds `[PS4 gpu-stall] waiting 1094/2105/3114/4123 ms of 5000; ring last frame=25793 submission=25797 commands=969`, one second apart in monotonic time. The watchdog thread therefore kept running, and the process was not frozen as a whole. The heartbeat thread also kept running (heartbeat count 12000 printed during the stall).
+
+In the received stream, the last present/paint/scan-out lines are from host time 17:00:00.04 (frame 25782). No further `GNM present`, `Vulkan submit` or scan-out lines arrive until the stall lines at 17:00:05.67, although these lines normally appear many times per second. KLog lines are delivered to the receiver in bursts, and all lines of the stall window carry the same receive time, so exact timing inside the window is not established. The pattern indicates that the present/paint path was blocked together with the native frame recording, while other threads kept running. What it was blocked on (GPU, display flip, a driver lock) is not established: this run did not have the driver watchdog on.
+
+### Time-dependent decline (same run, route not controlled)
+
+- Audio gap reports in quarters of the run (113 reports after the first): silence 26.3 s, 55.1 s, 63.5 s, 81.9 s; nominal block coverage 94.2%, 80.3%, 77.3%, 71.8%; callback weighted mean 5.85, 6.62, 6.89, 7.42 ms.
+- Guest frame counter progress (from hitch lines), per 5 minutes: 24.1, 21.7, 20.9, 18.7, 19.6 frames/s.
+- Hitches above 100 ms: 501 in total; 65, 89, 134, 110, 90 per 4-minute block. Largest 1592 ms (frame 15352).
+- Memory sample at frame 25500: 158/384 MB textures, no pressure or failures, 830 MB direct-memory free extent, 166 MB flexible-free. XMA pool at the end: 48,219 ready, 1,781 opened on demand (96.4% hits).
+- The Build 006 run with the driver watchdog on (15.7 min) shows the same direction of decline. The Build 004 sessions did too.
+
+Not established: the cause of the decline (CPU load growth, thermal behaviour of the console, accumulating state in the title, scene differences) and the cause of the stall.
+
+Next candidates: (a) one run with the driver watchdog on and a longer exit threshold, to learn whether the stall recovers (risk: a real GPU or flip hang may need a console restart); (b) study the decline in the code (per-frame work that grows with session time).
