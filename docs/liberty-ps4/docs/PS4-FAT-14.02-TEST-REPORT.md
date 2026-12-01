@@ -783,3 +783,25 @@ Compile: one job, exit 0, no errors; 56 warning lines. `strings` shows the new m
 | PKG | `0e4f50527cea6586f1d2e6fb69b21bdea3792e0821b1c1624d8c9f8745832bac` |
 
 Test plan (not executed): control config plus `ps4_orbis_watchdog_s = 1`, one KLog receiver with host timestamps, play to the same region (frames about 2300 to 2400). Collect the KLog, `/data/orbis-watchdog.txt` and the game log. No result yet; not installed on the console.
+
+## PERF-002 — Build 006 first console run: 15.7 minutes without a watchdog exit (2026-12-01)
+
+Setup: Build 006 installed from the validated package (installed binary hash not independently verified), control `native.toml` plus `ps4_orbis_watchdog_s = 1`, one KLog receiver with host timestamps. The game log spans 15 min 42 s from the first log line (including loading). The KLog ends with a requested close (`killReason=0`), no SIGSYS, no `[PS4 gpu-stall]` line and no new entry in the guest trace. The earlier exits (CRASH-004, Build 005) did not recur in this run. One run is not enough to call this a fix; the driver watchdog adds lock-holder recording, so timing may differ from earlier runs.
+
+### Driver watchdog (`/data/orbis-watchdog.txt`, 976 lines, 1 s period)
+
+- 14 reports say "no new submission since the last report", all before the first submission (loading/installer, 0 submissions). After the first submissions, every one of the 928 later reports shows new submissions (median 80 per second, minimum above 20 outside startup). No second without GPU submissions occurred during play.
+- 74,378 submissions in total. Lock-holder lines appear for `orbis_submit_lock` (31 lines), and once each for `orbis_va_lock` and `orbis_retire_lock`, all with 0 waiting threads. No deadlock or sleeper report.
+- The frame 2372 hitch (858 ms, shorter than the 1.1-1.2 s of earlier runs) did not produce a one-second gap in submissions at the driver.
+
+### Run metrics (single run, not a matched comparison)
+
+- Audio, 84 gap reports after the first: 31,523 gaps, 204,557 ms silence, 119,146 submitted blocks (75.6% of nominal), weighted callback mean 7.031 ms, maximum 898.1 ms. First ten reports: 8,711 ms silence, 91.3% nominal, mean 5.819 ms. Last ten: 28,642 ms, 71.4%, 7.464 ms. First half 68,111 ms vs second half 136,446 ms. The same late degradation appeared in the Build 004 sessions.
+- Guest frame counter progress from hitch lines: about 24.3 frames/s in the first 5 minutes, about 19.5 frames/s afterwards (route and scene not controlled).
+- Hitches (reported frames above 100 ms): 371; largest 1,151 ms (frame 16581), 915 ms (6689), 858 ms (2372). Hitches per 3-minute block rose from 39 to 94 over the first 15 minutes.
+- Mesa budget windows (185): average busy cores 4.63 in the first third, 5.52 in the middle, 5.27 in the last; GPU wait 0 ms in every window. XMA pool at the end: 36,721 ready, 1,279 opened on demand (96.6% hits). Last memory sample: 170/384 MB textures, 818 MB direct-memory free extent, no pressure or allocation failures.
+- KLog volume: 12,191 lines over about 15.7 minutes (about 13 per second) versus about 90 per second in the Build 004 capture.
+
+### Reading
+
+The run was CPU-heavy and never waited on the GPU. Whether the earlier 5.7 s stalls are rare, scene-dependent or influenced by the diagnostics is open. The console was restored to the control `native.toml` after the run. Suggested next: repeat Build 006 with the driver watchdog off (per-second KLog line stays) for at least 15 minutes to see whether the stall returns; separately investigate the time-dependent audio and frame-rate decline.
