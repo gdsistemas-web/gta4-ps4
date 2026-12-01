@@ -766,3 +766,20 @@ Build 005 was installed from the validated package (installed binary hash not in
 - PERF-001 effect on log volume: this capture holds 2,477 lines versus tens of thousands in Build 004. The volume reduction is confirmed; any performance effect remains unmeasured.
 
 Next candidates: (a) config-only test with a longer `ps4_gpu_stall_exit_ms` to learn whether the stall recovers (risk: a real GPU hang may reach SystemUI); (b) a diagnostic build in which the watchdog thread prints per-second elapsed time and progress counters to KLog before exiting.
+
+## PERF-002 — Build 006: stall diagnostics (2026-12-01)
+
+Goal: learn what is stuck when the frame-stall watchdog fires (CRASH-004, Build 005 run). Behaviour is unchanged: the exit threshold (`ps4_gpu_stall_exit_ms`, default 5000) and the exit itself are as before. Build 006 = Build 005 + two diagnostic additions.
+
+1. The watchdog thread prints `[PS4 gpu-stall] waiting N ms of LIMIT; ring last frame=... submission=... commands=...` to KLog once a second while a stall is longer than 1 s and shorter than the limit. The ring is read with `try_lock`; `ring busy` means the recorder held it. If these lines appear during a stall, the process and KLog output were alive.
+2. New cvar `ps4_orbis_watchdog_s` (default 0 = off). When non-zero it sets `ORBIS_WATCHDOG` before the Vulkan instance is created. In the embedded driver, any value not starting with `0` turns on recording of lock holders, and the value is the report period in seconds (disassembly of the Build 005 ELF; not a documented interface). The driver then writes holder and sleeper reports to `/data/orbis-watchdog.txt` and to its own log. Recording lock holders may add overhead, so timing results from this run are not comparable with earlier runs.
+
+Compile: one job, exit 0, no errors; 56 warning lines. `strings` shows the new message and cvar present and the Build 005 trace removals unchanged. Package: 27 game-free entries, 28 `[OK]`, staged EBOOT identical to the preserved one. Builds 004 and 005 re-verified.
+
+| Artifact | SHA-256 |
+|---|---|
+| ELF | `8106ec0ccb9aec4a22cce875229be181d19e4882893514d87370177294c43d21` |
+| EBOOT | `6a804bbc01f37dd01b7eadaf0f647f9f6ec4195457e534ba99fe5becc10c09ea` |
+| PKG | `0e4f50527cea6586f1d2e6fb69b21bdea3792e0821b1c1624d8c9f8745832bac` |
+
+Test plan (not executed): control config plus `ps4_orbis_watchdog_s = 1`, one KLog receiver with host timestamps, play to the same region (frames about 2300 to 2400). Collect the KLog, `/data/orbis-watchdog.txt` and the game log. No result yet; not installed on the console.
