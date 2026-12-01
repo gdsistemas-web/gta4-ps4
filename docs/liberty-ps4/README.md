@@ -116,3 +116,5 @@ Local grep identified verbose SDL, semaphore, presenter, Vulkan and native-frame
 
 
 V45: Added HANDOFF-CLAUDE.md with continuity instructions. Build 004 remains last validated package; PERF-001 script pending application and test. No Git publication performed.
+
+V46: PERF-001 applied; Build 005 compiled and packaged (28 OK checks, matching EBOOT). Console test pending.

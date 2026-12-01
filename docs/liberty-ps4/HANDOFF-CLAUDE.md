@@ -16,7 +16,7 @@ Você é o agente de engenharia responsável por continuar nosso trabalho de con
 | 002 | XMA `kReady` de 3 para 8 | Compilado e testado; redução de misses exploratória |
 | 003 | RADAR-002, probe RGB de minimapa, cvar off por padrão | Compilado e testado A/B; não é correção definitiva |
 | 004 | CRASH-003, mutex compartilhado das chamadas GNM explícitas | Compilado, empacotado, primeira sessão promissora |
-| 005 | PERF-001, suprimir logs rotineiros SDL e semáforos | Script preparado, aplicação/compilação/teste ainda NÃO confirmados |
+| 005 | PERF-001, suprimir logs rotineiros SDL e semáforos | Aplicado, compilado e empacotado; teste no console PENDENTE (ver relatório, seção "PERF-001 — Build 005") |
 
 Build 004: ELF `08c6ebb72936e537902a8f97056f8f3bbb9b80520dc4336fafc9b458d99160f3`, EBOOT `57e56b2976ed8cf3c020315a7e3438cb8705626914d55511ec8f6fc23a323e85`, PKG `8b32891325fb0bcc3e21d485bb832bac372622a068cc0a96dd4c511e00bd1704`. 28 checks OK, 27 entradas game-free, EBOOT staging idêntico ao preservado. Não sobrescreva artefatos de builds anteriores.
 

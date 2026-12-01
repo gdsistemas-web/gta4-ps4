@@ -696,3 +696,25 @@ At line 1525 the wait entry is guarded by `ps4_trace_wait`. The supplied grep do
 The supplied source excerpts confirm unconditionally formatted SDL event logs, and two atomic sampled wait counters (first eight and each 1024th zero-based index). Some condition-wait logging occurs while its mutex is held. Presenter flow is sampled at 120 calls, Vulkan at 100 with errors retained, native frame summary at 120, native record on state changes or milestones. No runtime control was shown for the two selected hot paths.
 
 Prepared `experiments/perf-001-hotpath-trace.py`: guarded replacements of the two sampled wait-counter blocks and SDL counter/format/output; shared `src/ps4_hotpath_trace.h` defaults `LIBERTY_PS4_HOTPATH_TRACE` to 0. Set it to 1 and rebuild to restore original trace behavior. The probe retains the missing-handle and condition error logs, actual waits, SDL event dispatch, Build 004 GNM lock and heartbeat, remaining graphics diagnostics, and periodic audio/memory stats. No changes to gameplay or rendering logic intended. This is a compile-time switch, not a native.toml cvar. Python syntax and anchor transformations checked on pasted source excerpts (not full source); applying, compiling, packaging and console testing remain pending. Compare Build 005 vs preserved Build 004, same config/route and KLog receiver, recording log volume, audio callback/gaps, guest frame rate, and crash behavior. A quiet log alone is not proof of a speedup. Do not distribute game assets or packages.
+
+## PERF-001 — Build 005 compiled and packaged (2026-12-01)
+
+Applied `experiments/perf-001-hotpath-trace.py` unchanged to the local tree, after confirming that the XMA, RADAR-002 and GNM sources matched `liberty-dev` and that the Build 004 hashes matched this report. The diff touches only `src/core/threading_posix.cpp`, `src/ui/windowed_app_context_sdl.cpp` and the new `src/ps4_hotpath_trace.h`.
+
+Incremental one-job build: exit 0, two translation units rebuilt, `librexruntime.a` and `gta4` relinked, `create-fself` ran; two warnings (`-Wunused-parameter`, `-Wunused-command-line-argument`). A `strings` check of the ELF shows that the SDL event line and the sampled wait lines present in Build 004 are absent from Build 005. The missing-handle error, `[PS4 cv trace]`, GNM heartbeat and RADAR-002 strings remain.
+
+Package: 27 game-free entries, 28 `[OK]` validator results, staged EBOOT identical to the preserved EBOOT. Build 004 hashes re-verified afterwards.
+
+| Artifact | SHA-256 |
+|---|---|
+| ELF | `839493dc51eec9e332c43176190392ece5d6941105636b83d2ee69fd4eb00fc5` |
+| EBOOT | `a9e14a3e5f0c3b64e7d655641c9749c122e196666a24006795607eb83fe108fb` |
+| PKG | `18d703de54cf0391a9db2322e49c49fb28ad9d31ef4042b8895b7f557f350e51` |
+
+### Build 004 baseline for log volume
+
+The locally preserved Build 004 KLog capture is longer than the excerpt analysed above: 46,000 lines. SDL event lines: 28,796; semaphore-wait lines: 10,650 (together 85.8% of lines and 73.3% of characters). The last heartbeat count is 5000 (at least about 500 s at the 100 ms sleep interval). 28,791 of the SDL lines have event type 32769 (0x8001), consistent with the second registered user event (paint request), assuming registration starts at `SDL_EVENT_USER`. No SIGSYS or App Crash marker was found.
+
+The console `native.toml`, read over FTP, is byte-identical to the local `RADAR-002/native-A.toml` control profile. The newest game log on the console is the 811-line Build 004 session already analysed, so the 20-minute Build 004 control run has not been recorded.
+
+Status: Build 005 has NOT been installed or run on the console. Reduced log volume is expected from the source change but not yet measured, and no performance or stability effect is claimed. Other routine diagnostics (GNM present, gfx, Vulkan submit, pad probe, native frame) are unchanged.
