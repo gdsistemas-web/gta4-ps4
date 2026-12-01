@@ -9,6 +9,7 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include "../ps4_gnm_submit_lock.h"
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
@@ -3173,6 +3174,7 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
 #if REX_PLATFORM_PS4
   static uint32_t ps4_present_submit_done_count = 0;
   static int32_t ps4_present_previous_allowed = -1;
+  std::unique_lock<std::mutex> gnm_lock(::rex::ui::Ps4GnmSubmitMutex());
   const int32_t ps4_present_allowed = sceGnmAreSubmitsAllowed();
   int32_t ps4_present_submit_done_result = INT32_MIN;
   int64_t ps4_present_submit_done_us = 0;
@@ -3182,6 +3184,7 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
     ps4_present_submit_done_us = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now() - begin).count();
   }
+  gnm_lock.unlock();
   ++ps4_present_submit_done_count;
   if (ps4_present_submit_done_count <= 3 ||
       ps4_present_allowed != ps4_present_previous_allowed ||

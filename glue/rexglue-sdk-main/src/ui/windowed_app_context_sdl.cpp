@@ -9,6 +9,7 @@
  *              See LICENSE file in the project root for full license text.
  */
 
+#include "ps4_gnm_submit_lock.h"
 #include <rex/ui/windowed_app_context_sdl.h>
 
 #include <cstdio>
@@ -131,11 +132,13 @@ int SDLWindowedAppContext::RunMainMessageLoop() {
   std::thread submit_done_thread([&stop_submit_done] {
     unsigned submit_done_count = 0;
     while (!stop_submit_done.load(std::memory_order_acquire)) {
+      std::unique_lock<std::mutex> gnm_lock(::rex::ui::Ps4GnmSubmitMutex());
       const int32_t allowed = sceGnmAreSubmitsAllowed();
       const auto begin = std::chrono::steady_clock::now();
       const int32_t result = sceGnmSubmitDone();
       const int64_t elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
           std::chrono::steady_clock::now() - begin).count();
+      gnm_lock.unlock();
       ++submit_done_count;
       if (submit_done_count == 1 || submit_done_count % 100 == 0 || result != 0 ||
           elapsed > 100000) {
@@ -165,7 +168,10 @@ int SDLWindowedAppContext::RunMainMessageLoop() {
   }
   stop_submit_done.store(true, std::memory_order_release);
   submit_done_thread.join();
-  const int32_t exit_result = sceGnmSubmitDone();
+  const int32_t exit_result = [] {
+    std::lock_guard<std::mutex> gnm_lock(::rex::ui::Ps4GnmSubmitMutex());
+    return sceGnmSubmitDone();
+  }();
   char exit_line[96];
   const int exit_length = std::snprintf(
       exit_line, sizeof(exit_line), "[PS4 GNM loop-exit] result=%d\n", exit_result);
