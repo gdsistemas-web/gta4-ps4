@@ -9,6 +9,7 @@
  *              See LICENSE file in the project root for full license text.
  */
 
+#include "../ps4_hotpath_trace.h"
 #include "ps4_gnm_submit_lock.h"
 #include <rex/ui/windowed_app_context_sdl.h>
 
@@ -152,10 +153,13 @@ int SDLWindowedAppContext::RunMainMessageLoop() {
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
   });
+#if LIBERTY_PS4_HOTPATH_TRACE
   unsigned sdl_event_count = 0;
+#endif
   while (!HasQuitFromUIThread()) {
     SDL_Event event;
     if (SDL_WaitEvent(&event)) {
+#if LIBERTY_PS4_HOTPATH_TRACE
       ++sdl_event_count;
       char event_line[128];
       const int event_length = std::snprintf(
@@ -163,6 +167,7 @@ int SDLWindowedAppContext::RunMainMessageLoop() {
           "[PS4 SDL event enter] count=%u type=%u\n", sdl_event_count,
           static_cast<unsigned>(event.type));
       if (event_length > 0) sceKernelDebugOutText(0, event_line);
+#endif
       ProcessEvent(event);
     }
   }

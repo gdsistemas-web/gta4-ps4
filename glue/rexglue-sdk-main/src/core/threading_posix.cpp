@@ -6,6 +6,7 @@
  * @license     BSD 3-Clause License
  */
 
+#include "../ps4_hotpath_trace.h"
 #include <rex/platform.h>
 #include <rex/thread.h>
 
@@ -365,11 +366,15 @@ class PosixConditionBase {
 
   WaitResult Wait(std::chrono::milliseconds timeout) {
 #if REX_PLATFORM_PS4
+#if LIBERTY_PS4_HOTPATH_TRACE
     static std::atomic<uint64_t> ps4_condition_wait_trace_count{0};
     const uint64_t ps4_condition_wait_trace_index =
         ps4_condition_wait_trace_count.fetch_add(1, std::memory_order_relaxed);
     const bool ps4_trace_condition_wait = ps4_condition_wait_trace_index < 8 ||
                                           (ps4_condition_wait_trace_index & 0x3FF) == 0;
+#else
+    constexpr bool ps4_trace_condition_wait = false;
+#endif
     if (ps4_trace_condition_wait)
       sceKernelDebugOutText(0, "[PS4 semwait] condition Wait entry\n");
 #endif
@@ -1517,11 +1522,15 @@ PosixWaitHandle* AsPosixWaitHandle(WaitHandle* handle) {
 
 WaitResult Wait(WaitHandle* wait_handle, bool is_alertable, std::chrono::milliseconds timeout) {
 #if REX_PLATFORM_PS4
+#if LIBERTY_PS4_HOTPATH_TRACE
   static std::atomic<uint64_t> ps4_wait_trace_count{0};
   const uint64_t ps4_wait_trace_index =
       ps4_wait_trace_count.fetch_add(1, std::memory_order_relaxed);
   const bool ps4_trace_wait = ps4_wait_trace_index < 8 ||
                               (ps4_wait_trace_index & 0x3FF) == 0;
+#else
+  constexpr bool ps4_trace_wait = false;
+#endif
   if (ps4_trace_wait) sceKernelDebugOutText(0, "[PS4 semwait] rex Wait entry\n");
 #endif
 #if REX_PLATFORM_PS5 || REX_PLATFORM_PS4
