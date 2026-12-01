@@ -116,7 +116,7 @@ class Ps4XmaDecoderPool {
   }
 
  private:
-  static constexpr size_t kReady = 3;
+  static constexpr size_t kReady = 8;
   struct Format {
     int sample_rate = 0, channels = 0;
     bool wanted = false;
