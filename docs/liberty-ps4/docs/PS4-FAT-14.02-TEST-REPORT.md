@@ -827,3 +827,12 @@ In the received stream, the last present/paint/scan-out lines are from host time
 Not established: the cause of the decline (CPU load growth, thermal behaviour of the console, accumulating state in the title, scene differences) and the cause of the stall.
 
 Next candidates: (a) one run with the driver watchdog on and a longer exit threshold, to learn whether the stall recovers (risk: a real GPU or flip hang may need a console restart); (b) study the decline in the code (per-frame work that grows with session time).
+
+
+## PERF-002 — GPU flight recorder was disabled in all our runs (2026-12-01)
+
+At startup the title sets `REX_GPU_FLIGHT_TRACE_PATH` to a fixed file under `/data/LibertyRecomp/logs/`, and the recorder refuses to open a path that already exists (`[gpu-flight] disabled: File exists for exclusive trace path`; `GPU flight trace file unavailable` in the init log). A manual dump from an earlier session (reason `black-screen-frame-after-queue-submit`, last submission 2381, frame 2380; 65,536 retained events over about 2 s) was already at that path, so the recorder has been off in every run analysed here. The frame-stall watchdog calls `gpu_flight::Dump("ps4-native-frame-stall")` before exiting, so a run with the recorder enabled should name the last `present.acquire`, `present.submit`, `present.queue` and `fence.*` operations before a stall.
+
+The old file was renamed on the console to `.old` (content verified identical to a local copy before the rename). No result yet; the next run is pending.
+
+Presenter facts from the source: `vkAcquireNextImageKHR` uses a 50 ms timeout (`vulkan_present_acquire_timeout_ms`), so an unbounded wait there is unlikely. `vkQueuePresentKHR` has no timeout, and a semaphore wait in the output-image destructor uses an unbounded timeout. These are places to check against the recorder output, not findings.
