@@ -718,3 +718,39 @@ The locally preserved Build 004 KLog capture is longer than the excerpt analysed
 The console `native.toml`, read over FTP, is byte-identical to the local `RADAR-002/native-A.toml` control profile. The newest game log on the console is the 811-line Build 004 session already analysed, so the 20-minute Build 004 control run has not been recorded.
 
 Status: Build 005 has NOT been installed or run on the console. Reduced log volume is expected from the source change but not yet measured, and no performance or stability effect is claimed. Other routine diagnostics (GNM present, gfx, Vulkan submit, pad probe, native frame) are unchanged.
+
+## CRASH-004 — Build 004 control run ends in CE-34878-0: GPU-stall watchdog exit (2026-12-01)
+
+The tester intended to run Build 004 (the installed binary hash was not verified on the console) with a `native.toml` byte-identical to the `RADAR-002/native-A.toml` control. The title closed with CE-34878-0 before the 20-minute target. One KLog receiver captured the event. The matching game log spans 459.7 s including startup.
+
+### Evidence
+
+- KLog: SIGSYS (12), thread `orbis`, reason 0xc. `BrF=0x047b73b0`; with load base 0x400000, ELF 0x043b73b0 in the Build 004 ELF is `_exit@plt`. `rdi=3`, `rbx=3`. The C library `_Exit` wrapper moves its argument through `ebx` into `_exit`.
+- Source: the only `std::_Exit(3)` compiled for PS4 that we found is the frame-stall watchdog in `graphics_system.cpp` (the one in `rex_app.cpp` is Android-only). It fires when no native frame has made recording progress for `ps4_gpu_stall_exit_ms` (default 5000).
+- The console guest trace contains `[PS4 gpu-stall] no native frame for 5626 ms; exiting before the GPU hang reaches SystemUI`, with last ring frames 9815/9816. The last game-log hitch is frame 9784.
+
+This run therefore ended in a deliberate exit by the watchdog, which the console reports as SIGSYS. The upstream handoff (2026-11-03, LXXVI) describes the same signature.
+
+### Earlier crashes reinterpreted
+
+The same guest trace holds exactly two earlier `gpu-stall` entries. The file has no timestamps, so the matching below is by frame number.
+
+| Watchdog entry | Last ring frame | Matching session | Last hitch in that game log |
+|---|---:|---|---:|
+| 5060 ms | 8449 | RADAR-002-A, CE-34878-0 without KLog | 8429 |
+| 5083 ms | 1744 | CRASH-001 (Build 003) | 1744 |
+| 5626 ms | 9816 | this Build 004 run | 9784 |
+
+CRASH-001 had a different native signature (return address after `sceGnmSubmitDone`, branch inside libSceGnmDriver, not `_exit@plt`). The watchdog entry indicates that a stall of more than 5 s had also occurred in that session. The ordering of the watchdog decision and the SubmitDone fault is not established. The concurrency hypothesis behind CRASH-003 is therefore weaker; this run neither proves nor disproves any effect of the mutex.
+
+### What is not established
+
+The watchdog measures missing recording progress. It does not by itself show a GPU hang; a blocked or starved CPU thread would also trigger it. The ring command dump shows phase 0 in the inspected entries. The KLog lines have no timestamps, so presenter activity during the stall window cannot be dated. No allocation or device-lost cause was identified.
+
+### Run metrics (not a 20-minute control)
+
+35 audio gap reports after the first: 6,440 gaps, 44,845 ms silence, 57,218 submitted blocks, weighted callback mean 6.106 ms, maximum 1010.4 ms. First ten: 8,497 ms silence, mean 5.806 ms; last ten: 25,238 ms, 7.149 ms. 154 reported hitches, largest 2,809 ms (frame 3749). Last XMA sample: 11,099 ready, 901 opened on demand.
+
+### Next
+
+PERF-001 (Build 005) does not change the watchdog, and no effect on this failure is expected or claimed. Track stalls separately: record which render stage last progressed and report it to KLog before the exit, and timestamp KLog lines on the receiving host. Do not set `ps4_gpu_stall_exit_ms=0` casually: the watchdog exists to stop a real GPU hang from reaching SystemUI.
